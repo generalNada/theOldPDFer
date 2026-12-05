@@ -33,6 +33,7 @@ const els = {
   documentSelect: document.getElementById("documentSelect"),
   refreshBtn: document.getElementById("refreshBtn"),
   homeBtn: document.getElementById("homeBtn"),
+  downloadBtn: document.getElementById("downloadBtn"),
   openTabBtn: document.getElementById("openTabBtn"),
   viewer: document.getElementById("viewer"),
 };
@@ -243,14 +244,56 @@ function syncChrome() {
   document.body.dataset.hasSelection = hasSelection ? "true" : "false";
   document.body.dataset.renderer = hasSelection ? "pdf" : "landing";
 
-  if (!els.openTabBtn) return;
   if (!hasSelection) {
-    els.openTabBtn.hidden = true;
-    els.openTabBtn.removeAttribute("href");
+    if (els.downloadBtn) {
+      els.downloadBtn.hidden = true;
+      els.downloadBtn.disabled = false;
+      els.downloadBtn.textContent = "Download";
+    }
+    if (els.openTabBtn) {
+      els.openTabBtn.hidden = true;
+      els.openTabBtn.removeAttribute("href");
+    }
     return;
   }
-  els.openTabBtn.hidden = false;
-  els.openTabBtn.href = state.currentDoc.source;
+
+  if (els.downloadBtn) els.downloadBtn.hidden = false;
+  if (els.openTabBtn) {
+    els.openTabBtn.hidden = false;
+    els.openTabBtn.href = state.currentDoc.source;
+  }
+}
+
+async function downloadCurrentPdf() {
+  const doc = state.currentDoc;
+  if (!doc || !els.downloadBtn) return;
+
+  const filename = doc.filename || `${doc.id}.pdf`;
+  els.downloadBtn.disabled = true;
+  els.downloadBtn.textContent = "Preparing…";
+
+  try {
+    const res = await fetch(doc.source, { cache: "no-store" });
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    // iOS may need the object URL briefly before revoke.
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+  } catch (err) {
+    // Last resort: navigate so Safari’s share / Save to Files is available.
+    window.location.assign(doc.source);
+    throw err;
+  } finally {
+    els.downloadBtn.disabled = false;
+    els.downloadBtn.textContent = "Download";
+  }
 }
 
 function renderLanding() {
@@ -344,6 +387,12 @@ function wireControls() {
 
   els.homeBtn?.addEventListener("click", () => {
     selectDocument("").catch(() => {});
+  });
+
+  els.downloadBtn?.addEventListener("click", () => {
+    downloadCurrentPdf().catch(() => {
+      // Fallback navigation already attempted inside downloadCurrentPdf.
+    });
   });
 }
 

@@ -175,6 +175,7 @@ main {
 
 /* Landing: chooser only */
 body[data-has-selection="false"] #homeBtn,
+body[data-has-selection="false"] #downloadBtn,
 body[data-has-selection="false"] #openTabBtn,
 body[data-has-selection="false"] #viewer {
   display: none !important;
@@ -286,6 +287,7 @@ body[data-renderer="pdf"] .doc-picker select {
   border-radius: 0.85rem;
 }
 
+body[data-renderer="pdf"] #downloadBtn,
 body[data-renderer="pdf"] #openTabBtn {
   display: inline-flex;
 }

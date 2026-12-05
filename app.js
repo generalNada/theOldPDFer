@@ -10,6 +10,7 @@ const CATEGORY_LABELS = {
   RCPT: "Receipts",
   ARTI: "Articles",
   HLTH: "Health",
+  STORY: "Stories",
 };
 
 const CATEGORY_ORDER = [
@@ -17,6 +18,7 @@ const CATEGORY_ORDER = [
   "Food Stuff",
   "Health",
   "Receipts",
+  "Stories",
   "Uncategorized",
 ];
 
@@ -52,10 +54,13 @@ function slugify(value) {
 
 function humanizeTitle(raw) {
   const dates = [];
-  let protectedText = String(raw).replace(/(?<!\d)\d{1,2}-\d{1,2}-\d{2,4}(?!\d)/g, (match) => {
-    dates.push(match);
-    return `@@${dates.length - 1}@@`;
-  });
+  let protectedText = String(raw).replace(
+    /(?<!\d)\d{1,2}-\d{1,2}-\d{2,4}(?!\d)/g,
+    (match) => {
+      dates.push(match);
+      return `@@${dates.length - 1}@@`;
+    },
+  );
 
   let spaced = protectedText
     .replace(/[_]+/g, " ")
@@ -141,7 +146,11 @@ async function discoverFromManifest() {
       const res = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) continue;
       const data = await res.json();
-      const pdfs = Array.isArray(data?.pdfs) ? data.pdfs : Array.isArray(data) ? data : [];
+      const pdfs = Array.isArray(data?.pdfs)
+        ? data.pdfs
+        : Array.isArray(data)
+          ? data
+          : [];
       const names = pdfs
         .map((item) => (typeof item === "string" ? item : item?.filename))
         .filter((name) => typeof name === "string" && /\.pdf$/i.test(name));
@@ -210,12 +219,16 @@ function renderLibraryOptions() {
     groups.get(doc.group).push(doc);
   }
 
-  const orderedGroups = [...groups.keys()].sort((a, b) => groupSortKey(a) - groupSortKey(b));
+  const orderedGroups = [...groups.keys()].sort(
+    (a, b) => groupSortKey(a) - groupSortKey(b),
+  );
   const chunks = [`<option value="">Choose From List</option>`];
   for (const group of orderedGroups) {
     chunks.push(`<optgroup label="${escapeHtml(group)}">`);
     for (const doc of groups.get(group)) {
-      chunks.push(`<option value="${escapeHtml(doc.id)}">${escapeHtml(doc.title)}</option>`);
+      chunks.push(
+        `<option value="${escapeHtml(doc.id)}">${escapeHtml(doc.title)}</option>`,
+      );
     }
     chunks.push("</optgroup>");
   }
@@ -285,7 +298,9 @@ async function refreshLibrary() {
   state.library = await discoverPdfDocuments();
   renderLibraryOptions();
   if (state.currentDoc) {
-    const stillThere = state.library.find((doc) => doc.id === state.currentDoc.id);
+    const stillThere = state.library.find(
+      (doc) => doc.id === state.currentDoc.id,
+    );
     if (!stillThere) {
       state.currentDoc = null;
       els.documentSelect.value = "";

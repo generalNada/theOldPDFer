@@ -8,6 +8,8 @@ import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from update_manifest import write_manifest
+
 ROOT = Path(__file__).resolve().parent
 
 
@@ -17,9 +19,12 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8010)
     args = parser.parse_args()
 
+    manifest = write_manifest()
+    print(f"Updated {manifest.relative_to(ROOT)}")
+
     handler = functools.partial(SimpleHTTPRequestHandler, directory=str(ROOT))
     server = ThreadingHTTPServer((args.host, args.port), handler)
-    url = f"http://{args.host}:{args.port}/public/"
+    url = f"http://{args.host}:{args.port}/"
     print(f"Serving {ROOT}")
     print(f"Open {url}")
     print("Drop PDFs into theOldPDFholder — refresh the chooser to see them.")

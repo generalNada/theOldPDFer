@@ -1,4 +1,9 @@
-const HOLDER_PATHS = ["../theOldPDFholder/", "/theOldPDFholder/"];
+const HOLDER_DIR = "theOldPDFholder";
+const MANIFEST_PATHS = [
+  `${HOLDER_DIR}/manifest.json`,
+  `/${HOLDER_DIR}/manifest.json`,
+];
+const HOLDER_PATHS = [`${HOLDER_DIR}/`, `/${HOLDER_DIR}/`];
 
 const CATEGORY_LABELS = {
   FOOD: "Food Stuff",
@@ -109,7 +114,7 @@ function pdfDocFromFilename(filename) {
     title: meta.title,
     group: meta.group,
     tag: meta.tag,
-    source: `../theOldPDFholder/${encodeURIComponent(filename)}`,
+    source: `${HOLDER_DIR}/${encodeURIComponent(filename)}`,
     filename,
   };
 }
@@ -119,7 +124,36 @@ function groupSortKey(group) {
   return idx === -1 ? CATEGORY_ORDER.length : idx;
 }
 
-async function discoverPdfDocuments() {
+function sortLibrary(names) {
+  return [...names]
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+    .map(pdfDocFromFilename)
+    .sort((a, b) => {
+      const groupDiff = groupSortKey(a.group) - groupSortKey(b.group);
+      if (groupDiff !== 0) return groupDiff;
+      return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+    });
+}
+
+async function discoverFromManifest() {
+  for (const path of MANIFEST_PATHS) {
+    try {
+      const res = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const pdfs = Array.isArray(data?.pdfs) ? data.pdfs : Array.isArray(data) ? data : [];
+      const names = pdfs
+        .map((item) => (typeof item === "string" ? item : item?.filename))
+        .filter((name) => typeof name === "string" && /\.pdf$/i.test(name));
+      if (names.length) return sortLibrary(names);
+    } catch {
+      // try next path
+    }
+  }
+  return null;
+}
+
+async function discoverFromDirectoryListing() {
   const names = new Set();
 
   for (const base of HOLDER_PATHS) {
@@ -157,14 +191,15 @@ async function discoverPdfDocuments() {
     }
   }
 
-  return [...names]
-    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
-    .map(pdfDocFromFilename)
-    .sort((a, b) => {
-      const groupDiff = groupSortKey(a.group) - groupSortKey(b.group);
-      if (groupDiff !== 0) return groupDiff;
-      return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
-    });
+  return sortLibrary(names);
+}
+
+async function discoverPdfDocuments() {
+  // Local serve.py exposes a folder listing; GitHub Pages does not.
+  const fromListing = await discoverFromDirectoryListing();
+  if (fromListing.length) return fromListing;
+  const fromManifest = await discoverFromManifest();
+  return fromManifest || [];
 }
 
 function renderLibraryOptions() {

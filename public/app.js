@@ -1,0 +1,311 @@
+const HOLDER_PATHS = ["../theOldPDFholder/", "/theOldPDFholder/"];
+
+const CATEGORY_LABELS = {
+  FOOD: "Food Stuff",
+  RCPT: "Receipts",
+  ARTI: "Articles",
+  HLTH: "Health",
+};
+
+const CATEGORY_ORDER = [
+  "Articles",
+  "Food Stuff",
+  "Health",
+  "Receipts",
+  "Uncategorized",
+];
+
+const state = {
+  library: [],
+  currentDoc: null,
+};
+
+const els = {
+  title: document.getElementById("title"),
+  subtitle: document.getElementById("subtitle"),
+  documentSelect: document.getElementById("documentSelect"),
+  refreshBtn: document.getElementById("refreshBtn"),
+  homeBtn: document.getElementById("homeBtn"),
+  openTabBtn: document.getElementById("openTabBtn"),
+  viewer: document.getElementById("viewer"),
+};
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function slugify(value) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function humanizeTitle(raw) {
+  const dates = [];
+  let protectedText = String(raw).replace(/(?<!\d)\d{1,2}-\d{1,2}-\d{2,4}(?!\d)/g, (match) => {
+    dates.push(match);
+    return `@@${dates.length - 1}@@`;
+  });
+
+  let spaced = protectedText
+    .replace(/[_]+/g, " ")
+    .replace(/(?<!\d)-(?!\d)/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/(\d)([A-Za-z])/g, "$1 $2")
+    .replace(/([A-Za-z])(\d)/g, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  dates.forEach((date, i) => {
+    spaced = spaced.replace(new RegExp(`@@${i}@@(?=[A-Za-z])`), `${date} `);
+    spaced = spaced.replace(`@@${i}@@`, date);
+  });
+
+  spaced = spaced
+    .replace(/(\d{1,2}-\d{1,2}-\d{2,4})([A-Za-z])/g, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : part))
+    .join(" ");
+
+  if (spaced.length > 72) {
+    const cut = spaced.slice(0, 72).replace(/\s+\S*$/, "");
+    return `${cut}…`;
+  }
+  return spaced;
+}
+
+function parseFilenameMeta(filename) {
+  const stem = filename.replace(/\.pdf$/i, "");
+  const match = stem.match(/^(?<title>.+)_(?<tag>[A-Za-z]{3,8})$/);
+  if (match?.groups) {
+    const tag = match.groups.tag.toUpperCase();
+    const title = humanizeTitle(match.groups.title);
+    const group = CATEGORY_LABELS[tag] || "Uncategorized";
+    return {
+      title,
+      group,
+      tag: CATEGORY_LABELS[tag] ? tag : null,
+    };
+  }
+  return {
+    title: humanizeTitle(stem),
+    group: "Uncategorized",
+    tag: null,
+  };
+}
+
+function pdfDocFromFilename(filename) {
+  const meta = parseFilenameMeta(filename);
+  return {
+    id: `pdf-${slugify(filename.replace(/\.pdf$/i, ""))}`,
+    title: meta.title,
+    group: meta.group,
+    tag: meta.tag,
+    source: `../theOldPDFholder/${encodeURIComponent(filename)}`,
+    filename,
+  };
+}
+
+function groupSortKey(group) {
+  const idx = CATEGORY_ORDER.indexOf(group);
+  return idx === -1 ? CATEGORY_ORDER.length : idx;
+}
+
+async function discoverPdfDocuments() {
+  const names = new Set();
+
+  for (const base of HOLDER_PATHS) {
+    try {
+      const res = await fetch(`${base}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+
+      for (const link of doc.querySelectorAll("a[href]")) {
+        const href = link.getAttribute("href") || "";
+        if (!/\.pdf$/i.test(href)) continue;
+        const raw = href.split("/").pop() || href;
+        try {
+          names.add(decodeURIComponent(raw));
+        } catch {
+          names.add(raw);
+        }
+      }
+
+      if (!names.size) {
+        for (const match of html.matchAll(/href=["']([^"']+\.pdf)["']/gi)) {
+          const raw = match[1].split("/").pop();
+          try {
+            names.add(decodeURIComponent(raw));
+          } catch {
+            names.add(raw);
+          }
+        }
+      }
+
+      if (names.size) break;
+    } catch {
+      // try next path
+    }
+  }
+
+  return [...names]
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+    .map(pdfDocFromFilename)
+    .sort((a, b) => {
+      const groupDiff = groupSortKey(a.group) - groupSortKey(b.group);
+      if (groupDiff !== 0) return groupDiff;
+      return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+    });
+}
+
+function renderLibraryOptions() {
+  const previous = els.documentSelect.value;
+  const groups = new Map();
+  for (const doc of state.library) {
+    if (!groups.has(doc.group)) groups.set(doc.group, []);
+    groups.get(doc.group).push(doc);
+  }
+
+  const orderedGroups = [...groups.keys()].sort((a, b) => groupSortKey(a) - groupSortKey(b));
+  const chunks = [`<option value="">Choose From List</option>`];
+  for (const group of orderedGroups) {
+    chunks.push(`<optgroup label="${escapeHtml(group)}">`);
+    for (const doc of groups.get(group)) {
+      chunks.push(`<option value="${escapeHtml(doc.id)}">${escapeHtml(doc.title)}</option>`);
+    }
+    chunks.push("</optgroup>");
+  }
+  els.documentSelect.innerHTML = chunks.join("");
+  if (previous && state.library.some((doc) => doc.id === previous)) {
+    els.documentSelect.value = previous;
+  }
+}
+
+function syncChrome() {
+  const hasSelection = Boolean(state.currentDoc);
+  document.body.dataset.hasSelection = hasSelection ? "true" : "false";
+  document.body.dataset.renderer = hasSelection ? "pdf" : "landing";
+
+  if (!els.openTabBtn) return;
+  if (!hasSelection) {
+    els.openTabBtn.hidden = true;
+    els.openTabBtn.removeAttribute("href");
+    return;
+  }
+  els.openTabBtn.hidden = false;
+  els.openTabBtn.href = state.currentDoc.source;
+}
+
+function renderLanding() {
+  const count = state.library.length;
+  els.title.textContent = "Your Friendly PDF Reader";
+  els.subtitle.textContent =
+    count > 0
+      ? `${count} PDF${count === 1 ? "" : "s"} ready in theOldPDFholder. Pick one below.`
+      : "Drop PDFs into theOldPDFholder, then refresh the list.";
+  els.viewer.innerHTML = "";
+}
+
+function renderPdf() {
+  const doc = state.currentDoc;
+  els.title.textContent = doc.title;
+  els.subtitle.textContent = "";
+  els.viewer.innerHTML = `
+    <section class="pdf-shell">
+      <object
+        class="pdf-frame"
+        data="${escapeHtml(doc.source)}"
+        type="application/pdf"
+        title="${escapeHtml(doc.title)}"
+      >
+        <iframe
+          class="pdf-frame"
+          src="${escapeHtml(doc.source)}"
+          title="${escapeHtml(doc.title)}"
+        ></iframe>
+      </object>
+    </section>
+  `;
+}
+
+function render() {
+  syncChrome();
+  if (!state.currentDoc) {
+    renderLanding();
+    return;
+  }
+  renderPdf();
+}
+
+async function refreshLibrary() {
+  state.library = await discoverPdfDocuments();
+  renderLibraryOptions();
+  if (state.currentDoc) {
+    const stillThere = state.library.find((doc) => doc.id === state.currentDoc.id);
+    if (!stillThere) {
+      state.currentDoc = null;
+      els.documentSelect.value = "";
+    } else {
+      state.currentDoc = stillThere;
+      els.documentSelect.value = stillThere.id;
+    }
+  }
+  render();
+}
+
+async function selectDocument(id) {
+  if (!id) {
+    state.currentDoc = null;
+    els.documentSelect.value = "";
+    await refreshLibrary();
+    return;
+  }
+
+  const doc = state.library.find((item) => item.id === id);
+  if (!doc) return;
+
+  state.currentDoc = doc;
+  els.documentSelect.value = id;
+  els.viewer.innerHTML = `<p class="empty">Loading PDF…</p>`;
+  render();
+}
+
+function wireControls() {
+  els.documentSelect.addEventListener("change", () => {
+    selectDocument(els.documentSelect.value).catch((err) => {
+      els.viewer.innerHTML = `<p class="empty">Failed to open document: ${escapeHtml(err.message)}</p>`;
+    });
+  });
+
+  els.refreshBtn?.addEventListener("click", () => {
+    refreshLibrary().catch((err) => {
+      els.subtitle.textContent = `Could not refresh list: ${err.message}`;
+    });
+  });
+
+  els.homeBtn?.addEventListener("click", () => {
+    selectDocument("").catch(() => {});
+  });
+}
+
+async function boot() {
+  wireControls();
+  await refreshLibrary();
+  setInterval(() => {
+    if (state.currentDoc) return;
+    refreshLibrary().catch(() => {});
+  }, 4000);
+}
+
+boot().catch((err) => {
+  els.viewer.innerHTML = `<p class="empty">Failed to start reader: ${escapeHtml(err.message)}</p>`;
+});

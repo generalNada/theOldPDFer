@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your Friendly PDF Reader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Outfit:wght@340;450;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-has-selection="false" data-renderer="landing">
+    <div class="atmosphere" aria-hidden="true"></div>
+
+    <header class="top">
+      <div class="brand-block">
+        <p class="eyebrow">Read Your Docs</p>
+        <h1 id="title">Your Friendly PDF Reader</h1>
+        <p class="lede" id="subtitle">Choose a document when you are ready.</p>
+      </div>
+
+      <div class="controls" role="toolbar" aria-label="Document controls">
+        <label class="doc-picker">
+          <span class="picker-label">Choose From List</span>
+          <select id="documentSelect" aria-label="Choose a document"></select>
+        </label>
+
+        <button type="button" class="ghost" id="refreshBtn">Refresh list</button>
+        <button type="button" class="ghost" id="homeBtn">Back to chooser</button>
+        <a class="ghost" id="openTabBtn" href="#" target="_blank" rel="noreferrer" hidden
+          >Open in new tab</a
+        >
+      </div>
+    </header>
+
+    <main>
+      <div id="viewer" class="viewer" aria-live="polite"></div>
+    </main>
+
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

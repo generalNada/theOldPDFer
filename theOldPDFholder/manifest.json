@@ -1,7 +1,6 @@
 {
   "generated_by": "update_manifest.py",
   "pdfs": [
-    "healthCareProviders_HLTH.pdf",
     "thinCrustPizza_FOOD.pdf"
   ]
 }

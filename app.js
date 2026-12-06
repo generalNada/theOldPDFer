@@ -11,12 +11,14 @@ const CATEGORY_LABELS = {
   ARTI: "Articles",
   HLTH: "Health",
   STORY: "Stories",
+  POEMS: "Poetry",
 };
 
 const CATEGORY_ORDER = [
   "Articles",
   "Food Stuff",
   "Health",
+  "Poetry",
   "Receipts",
   "Stories",
   "Uncategorized",

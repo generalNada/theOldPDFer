@@ -51,6 +51,8 @@ Use a trailing underscore tag:
 | `RCPT` | Receipts |
 | `ARTI` | Articles |
 | `HLTH` | Health |
+| `STORY` | Stories |
+| `POEMS` | Poetry |
 
 Example: `thinCrustPizza_FOOD.pdf` → **Food Stuff → Thin Crust Pizza**
 

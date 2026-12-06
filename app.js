@@ -29,9 +29,11 @@ const CATEGORY_ORDER = [
 const state = {
   library: [],
   currentDoc: null,
+  openCategory: "",
 };
 
 const els = {
+  categoryRail: document.getElementById("categoryRail"),
   title: document.getElementById("title"),
   subtitle: document.getElementById("subtitle"),
   documentSelect: document.getElementById("documentSelect"),
@@ -39,6 +41,7 @@ const els = {
   homeBtn: document.getElementById("homeBtn"),
   downloadBtn: document.getElementById("downloadBtn"),
   openTabBtn: document.getElementById("openTabBtn"),
+  docs: document.getElementById("docs"),
   viewer: document.getElementById("viewer"),
 };
 
@@ -209,28 +212,32 @@ async function discoverFromDirectoryListing() {
 }
 
 async function discoverPdfDocuments() {
-  // Local serve.py exposes a folder listing; GitHub Pages does not.
+  // Prefer live folder listing so deletes disappear. Manifest backs GitHub Pages.
   const fromListing = await discoverFromDirectoryListing();
   if (fromListing.length) return fromListing;
   const fromManifest = await discoverFromManifest();
   return fromManifest || [];
 }
 
-function renderLibraryOptions() {
-  const previous = els.documentSelect.value;
+function groupedLibrary() {
   const groups = new Map();
   for (const doc of state.library) {
-    if (!groups.has(doc.group)) groups.set(doc.group, []);
-    groups.get(doc.group).push(doc);
+    const group = doc.group || "Uncategorized";
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(doc);
   }
-
-  const orderedGroups = [...groups.keys()].sort(
-    (a, b) => groupSortKey(a) - groupSortKey(b),
+  return [...groups.entries()].sort(
+    (a, b) => groupSortKey(a[0]) - groupSortKey(b[0]),
   );
+}
+
+function renderLibraryOptions() {
+  const previous = els.documentSelect.value;
+  const groups = groupedLibrary();
   const chunks = [`<option value="">Choose From List</option>`];
-  for (const group of orderedGroups) {
+  for (const [group, docs] of groups) {
     chunks.push(`<optgroup label="${escapeHtml(group)}">`);
-    for (const doc of groups.get(group)) {
+    for (const doc of docs) {
       chunks.push(
         `<option value="${escapeHtml(doc.id)}">${escapeHtml(doc.title)}</option>`,
       );
@@ -241,6 +248,12 @@ function renderLibraryOptions() {
   if (previous && state.library.some((doc) => doc.id === previous)) {
     els.documentSelect.value = previous;
   }
+}
+
+function clearCategoryRail() {
+  if (!els.categoryRail) return;
+  els.categoryRail.hidden = true;
+  els.categoryRail.innerHTML = "";
 }
 
 function syncChrome() {
@@ -261,6 +274,7 @@ function syncChrome() {
     return;
   }
 
+  clearCategoryRail();
   if (els.downloadBtn) els.downloadBtn.hidden = false;
   if (els.openTabBtn) {
     els.openTabBtn.hidden = false;
@@ -288,10 +302,8 @@ async function downloadCurrentPdf() {
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    // iOS may need the object URL briefly before revoke.
     setTimeout(() => URL.revokeObjectURL(url), 2500);
   } catch (err) {
-    // Last resort: navigate so Safari’s share / Save to Files is available.
     window.location.assign(doc.source);
     throw err;
   } finally {
@@ -305,15 +317,71 @@ function renderLanding() {
   els.title.textContent = "Your Friendly PDF Reader";
   els.subtitle.textContent =
     count > 0
-      ? `${count} PDF${count === 1 ? "" : "s"} ready in theOldPDFholder. Pick one below.`
+      ? `${count} PDF${count === 1 ? "" : "s"} ready in theOldPDFholder. Choose a category when you are ready.`
       : "Drop PDFs into theOldPDFholder, then refresh the list.";
   els.viewer.innerHTML = "";
+
+  const groups = groupedLibrary();
+  if (!groups.length) {
+    clearCategoryRail();
+    els.docs.innerHTML = `<p class="empty">No documents found yet.</p>`;
+    return;
+  }
+
+  if (state.openCategory && !groups.some(([name]) => name === state.openCategory)) {
+    state.openCategory = "";
+  }
+
+  const tabs = groups
+    .map(([group, docs]) => {
+      const active = state.openCategory === group;
+      return `
+        <button
+          type="button"
+          class="category-tab${active ? " is-active" : ""}"
+          data-category-toggle="${escapeHtml(group)}"
+          aria-pressed="${active ? "true" : "false"}"
+        >
+          ${escapeHtml(group)}
+          <span class="category-tab-count">${docs.length}</span>
+        </button>`;
+    })
+    .join("");
+
+  if (els.categoryRail) {
+    els.categoryRail.hidden = false;
+    els.categoryRail.innerHTML = `
+      <div class="category-tabs" role="tablist" aria-label="Document categories">${tabs}</div>
+    `;
+  }
+
+  if (!state.openCategory) {
+    els.docs.innerHTML = "";
+    return;
+  }
+
+  const activeDocs = groups.find(([name]) => name === state.openCategory)?.[1] || [];
+  const docs = activeDocs
+    .map(
+      (doc) => `
+      <button type="button" class="category-doc" data-doc-id="${escapeHtml(doc.id)}">
+        ${escapeHtml(doc.title)}
+      </button>`,
+    )
+    .join("");
+
+  els.docs.innerHTML = `
+    <div class="category-docs-panel" role="tabpanel">
+      ${docs || `<p class="empty">No documents in this category.</p>`}
+    </div>
+  `;
 }
 
 function renderPdf() {
   const doc = state.currentDoc;
   els.title.textContent = doc.title;
   els.subtitle.textContent = "";
+  els.docs.innerHTML = "";
   els.viewer.innerHTML = `
     <section class="pdf-shell">
       <object
@@ -350,6 +418,7 @@ async function refreshLibrary() {
     );
     if (!stillThere) {
       state.currentDoc = null;
+      state.openCategory = "";
       els.documentSelect.value = "";
     } else {
       state.currentDoc = stillThere;
@@ -362,6 +431,7 @@ async function refreshLibrary() {
 async function selectDocument(id) {
   if (!id) {
     state.currentDoc = null;
+    state.openCategory = "";
     els.documentSelect.value = "";
     await refreshLibrary();
     return;
@@ -371,9 +441,27 @@ async function selectDocument(id) {
   if (!doc) return;
 
   state.currentDoc = doc;
+  state.openCategory = "";
   els.documentSelect.value = id;
   els.viewer.innerHTML = `<p class="empty">Loading PDF…</p>`;
   render();
+}
+
+function handleChooserClick(event) {
+  const toggle = event.target.closest("[data-category-toggle]");
+  if (toggle) {
+    const group = toggle.getAttribute("data-category-toggle") || "";
+    state.openCategory = state.openCategory === group ? "" : group;
+    renderLanding();
+    return;
+  }
+
+  const pick = event.target.closest("[data-doc-id]");
+  if (pick) {
+    selectDocument(pick.getAttribute("data-doc-id") || "").catch((err) => {
+      els.docs.innerHTML = `<p class="empty">Failed to open document: ${escapeHtml(err.message)}</p>`;
+    });
+  }
 }
 
 function wireControls() {
@@ -394,10 +482,11 @@ function wireControls() {
   });
 
   els.downloadBtn?.addEventListener("click", () => {
-    downloadCurrentPdf().catch(() => {
-      // Fallback navigation already attempted inside downloadCurrentPdf.
-    });
+    downloadCurrentPdf().catch(() => {});
   });
+
+  els.categoryRail?.addEventListener("click", handleChooserClick);
+  els.docs?.addEventListener("click", handleChooserClick);
 }
 
 async function boot() {
@@ -410,5 +499,5 @@ async function boot() {
 }
 
 boot().catch((err) => {
-  els.viewer.innerHTML = `<p class="empty">Failed to start reader: ${escapeHtml(err.message)}</p>`;
+  els.docs.innerHTML = `<p class="empty">Failed to start reader: ${escapeHtml(err.message)}</p>`;
 });

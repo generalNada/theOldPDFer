@@ -15,9 +15,11 @@
   <body data-has-selection="false" data-renderer="landing">
     <div class="atmosphere" aria-hidden="true"></div>
 
+    <div id="categoryRail" class="category-rail" hidden></div>
+
     <header class="top">
       <div class="brand-block">
-        <p class="eyebrow">Read Your Docs</p>
+        <p class="eyebrow">Read Your Local Docs</p>
         <h1 id="title">Your Friendly PDF Reader</h1>
         <p class="lede" id="subtitle">Choose a document when you are ready.</p>
       </div>
@@ -38,6 +40,7 @@
     </header>
 
     <main>
+      <div id="docs" class="docs category-browser" aria-live="polite"></div>
       <div id="viewer" class="viewer" aria-live="polite"></div>
     </main>
 

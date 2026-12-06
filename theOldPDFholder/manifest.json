@@ -1,15 +1,7 @@
 {
   "generated_by": "update_manifest.py",
   "pdfs": [
-    "healthCareProviders_HLTH.pdf",
     "JamesJoyce-Dubliners_STORY.pdf",
-    "lesPoems_POEMS.pdf",
-    "Out-Of-Time-By-Mary-Gaitskill_STORY.pdf",
-    "Receipt-10-12-26-MaineHealth_RCPT.pdf",
-    "RemovalListForClitboy_MISC.pdf",
-    "RonanFarrow-SamAltman_ARTI.pdf",
-    "thinCrustPizza_FOOD.pdf",
-    "Twenty_Sonnets_POEMS.pdf",
-    "Ulysses_STORY.pdf"
+    "thinCrustPizza_FOOD.pdf"
   ]
 }

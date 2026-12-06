@@ -47,12 +47,13 @@ Use a trailing underscore tag:
 
 | Tag | Dropdown group |
 |---|---|
-| `FOOD` | Food Stuff |
-| `RCPT` | Receipts |
 | `ARTI` | Articles |
+| `FOOD` | Food Stuff |
 | `HLTH` | Health |
-| `STORY` | Stories |
+| `MISC` | Misc |
 | `POEMS` | Poetry |
+| `RCPT` | Receipts |
+| `STORY` | Stories |
 
 Example: `thinCrustPizza_FOOD.pdf` → **Food Stuff → Thin Crust Pizza**
 
